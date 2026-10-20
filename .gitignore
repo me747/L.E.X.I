@@ -1,0 +1,3 @@
+.venv/
+vocab.db
+__pycache__/

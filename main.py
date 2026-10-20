@@ -1,0 +1,70 @@
+import db
+import lookup
+from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+app = FastAPI()
+
+class WordIn(BaseModel):
+    word: str
+    book: str
+
+@app.on_event("startup")
+def startup():
+    db.init_db()
+
+
+@app.post("/words")
+def add_word(body: WordIn):
+
+    word = lookup.normalize(body.word)
+    book = lookup.normalize_title(body.book)
+    if not word or not book:
+        raise HTTPException(
+            status_code=400,
+            detail="Word & Book title can't be blank."
+        )
+    
+    exists_in = db.get_word(word, book)
+
+    if exists_in is not None:
+        return db.log_word(
+            word,
+            book,
+            exists_in["definition"],
+            exists_in["pos"]
+        )
+    
+    else:
+        result = lookup.lookup(word) 
+
+        definition = result["definition"] if result is not None else None
+        pos =  result["pos"] if result is not None else None
+
+        return db.log_word(word, book, definition, pos)
+
+
+@app.get("/words")
+def get_words(book=None):
+    if book is not None:
+        book = lookup.normalize_title(book)
+        if book == "":
+            book = None
+    return db.list_words(book)
+
+@app.delete("/words") # added after first-ever run
+def remove_word(word, book):
+    word = lookup.normalize(word)
+    book = lookup.normalize_title(book)
+
+    if not db.delete_word(word, book):
+        raise HTTPException(status_code=404, detail="Word not found")
+    return {"deleted": True}
+
+app.mount("/", StaticFiles(directory="static", html=True), name="static")
+
+
+
+
+

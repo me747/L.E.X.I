@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lexi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --panel: rgba(31, 20, 17, 0.9);
+      --field: #1f1411;
+      --text: #f3e2c3;
+      --muted: #b89b7a;
+      --line: #5a3f2c;
+      --wood: #6b4528;
+      --shadow: #0a0605;
+      --accent: #e8a33d;
+      --accent-dark: #7a4e14;
+      --accent-text: #2a1507;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px 16px 56px;
+      display: grid;
+      place-items: center;                 /* centers the card horizontally and vertically */
+      background: #170f0d;
+      color: var(--text);
+      font: 18px/1.4 "Pixelify Sans", ui-monospace, monospace;
+      text-align: center;
+    }
+
+    .visually-hidden {
+      position: absolute;
+      width: 1px; height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    main {
+      width: min(460px, 100%);
+      padding: 20px;
+      background: var(--panel);
+      border: 3px solid var(--wood);
+      box-shadow: 0 0 0 3px var(--shadow), 8px 8px 0 3px var(--shadow);
+    }
+
+    form { display: grid; gap: 12px; }
+
+    input, button {
+      font: inherit;
+      width: 100%;
+      padding: 12px;                       /* big tap targets for a phone */
+      text-align: center;
+      border-radius: 0;
+    }
+    input {
+      background: var(--field);
+      color: var(--text);
+      border: 2px solid var(--line);
+    }
+    input::placeholder { color: var(--muted); }
+    input:focus-visible, button:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+    button {
+      background: var(--accent);
+      color: var(--accent-text);
+      border: 2px solid var(--accent-dark);
+      box-shadow: 0 4px 0 var(--accent-dark);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-dark); }
+
+    #message { min-height: 1.4em; margin: 14px 0 6px; color: var(--muted); }
+
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 40vh;                    /* long lists scroll inside the card */
+      overflow-y: auto;
+      scrollbar-color: var(--wood) var(--field);   /* themed scrollbar instead of the default white one */
+      scrollbar-width: thin;
+    }
+    li { position: relative; padding: 14px 40px; border-top: 2px dashed var(--line); }
+    .top { display: flex; justify-content: center; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .word { font-size: 1.4rem; font-weight: 600; }
+    .pos { color: var(--muted); font-style: italic; }
+    .count { color: var(--accent); }
+    .definition { margin: 4px 0 2px; }
+    .missing { color: var(--muted); }
+    .book { color: var(--muted); font-size: 0.85rem; text-transform: uppercase; }
+
+    .delete {
+      position: absolute;
+      top: 12px;
+      right: 4px;
+      width: auto;
+      padding: 5px 6px;
+      line-height: 0;                      /* no extra space around the icon */
+      background: transparent;
+      color: var(--muted);
+      border: 2px solid var(--line);
+      box-shadow: none;
+    }
+    .delete svg { display: block; }
+    .delete:hover { color: #e07a5f; border-color: #e07a5f; }
+    .delete:active { transform: none; box-shadow: none; }
+
+    .mark {
+      position: fixed;
+      right: 14px;
+      bottom: 10px;
+      font-size: 0.8rem;
+      letter-spacing: 0.15em;
+      color: var(--text);
+      opacity: 0.75;
+      text-shadow: 1px 1px 0 var(--shadow);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 class="visually-hidden">Lexi</h1>
+
+    <!-- A <form> gives us "press Enter to submit" for free -->
+    <form id="log-form">
+      <input id="book" placeholder="Book title" autocomplete="off">
+      <input id="word" placeholder="Word" autocomplete="off" autocapitalize="none">
+      <button type="submit">Log word</button>
+    </form>
+
+    <p id="message" aria-live="polite"></p>
+    <ul id="list"></ul>
+  </main>
+
+  <div class="mark">L.E.X.I</div>
+
+  <script>
+    // ---------- 1. Grab the HTML elements we need ----------
+    // The page is a tree of elements (the "DOM"). document.getElementById
+    // finds one by its id="..." so JavaScript can read or change it.
+    const form      = document.getElementById("log-form");
+    const bookInput = document.getElementById("book");
+    const wordInput = document.getElementById("word");
+    const message   = document.getElementById("message");
+    const list      = document.getElementById("list");
+
+    // A pixel-art trash can: a 9x10 grid where each <rect> is one block of pixels.
+    // fill="currentColor" makes it use the button's text color, so the hover
+    // color change works on it too. shape-rendering keeps the edges sharp.
+    const TRASH_ICON = `
+      <svg viewBox="0 0 9 10" width="14" height="10" fill="currentColor"
+           shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="3" y="0" width="3" height="1"/>
+        <rect x="0" y="1" width="9" height="1"/>
+        <rect x="1" y="2" width="7" height="1"/>
+        <rect x="1" y="3" width="1" height="6"/>
+        <rect x="3" y="3" width="1" height="6"/>
+        <rect x="5" y="3" width="1" height="6"/>
+        <rect x="7" y="3" width="1" height="6"/>
+        <rect x="1" y="9" width="7" height="1"/>
+      </svg>`;
+
+    // ---------- 2. Remember the book title between visits ----------
+    // localStorage is a small key-value store in the browser. It can fail
+    // in some privacy modes, so we wrap it in try/catch and carry on if it does.
+    function saveBook(title) {
+      try { localStorage.setItem("lexi-book", title); } catch (e) {}
+    }
+    function loadBook() {
+      try { return localStorage.getItem("lexi-book") || ""; } catch (e) { return ""; }
+    }
+
+    // ---------- 3. Fetch the saved words and draw them ----------
+    // "async" means the function can wait for the network without freezing the
+    // page. "await" pauses inside it until the answer arrives.
+    async function loadWords() {
+      try {
+        const response = await fetch("/words");   // GET request to your FastAPI route
+        const words = await response.json();      // turn the JSON text into a JS array
+        renderWords(words);
+      } catch (e) {
+        message.textContent = "Can't reach the server.";
+      }
+    }
+
+    function renderWords(words) {
+      list.replaceChildren();                     // empty the list first
+
+      if (words.length === 0) {
+        message.textContent = "No words yet. Log one above.";
+        return;
+      }
+      message.textContent = "";
+
+      // Build each list item with createElement + textContent.
+      // textContent treats text as plain text, never as HTML, which is safer
+      // than gluing strings together and using innerHTML.
+      for (const item of words) {
+        const li = document.createElement("li");
+
+        const top = document.createElement("div");
+        top.className = "top";
+
+        const word = document.createElement("span");
+        word.className = "word";
+        word.textContent = item.word;
+
+        const pos = document.createElement("span");
+        pos.className = "pos";
+        pos.textContent = item.pos || "";
+
+        const count = document.createElement("span");
+        count.className = "count";
+        count.textContent = "×" + item.count;
+
+        top.append(word, pos, count);
+
+        const definition = document.createElement("p");
+        definition.className = "definition";
+        if (item.definition) {
+          definition.textContent = item.definition;
+        } else {
+          definition.textContent = "No definition found.";
+          definition.classList.add("missing");
+        }
+
+        const book = document.createElement("div");
+        book.className = "book";
+        book.textContent = item.book;
+
+        // Delete button: when clicked, ask the server to remove this word
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "delete";
+        del.innerHTML = TRASH_ICON;       // our own fixed icon, not user data, so innerHTML is safe here
+        del.setAttribute("aria-label", "Delete " + item.word);
+        del.addEventListener("click", () => deleteWord(item));
+
+        li.append(top, definition, book, del);
+        list.append(li);
+      }
+    }
+
+    // ---------- 4. Send a new word to the server ----------
+    async function addWord() {
+      const word = wordInput.value.trim();
+      const book = bookInput.value.trim();
+
+      if (!word || !book) {
+        message.textContent = "Enter a book title and a word.";
+        return;
+      }
+
+      try {
+        const response = await fetch("/words", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },  // tells FastAPI the body is JSON
+          body: JSON.stringify({ word: word, book: book }), // JS object -> JSON text
+        });
+
+        // fetch does NOT throw on 400/422 errors, so we check response.ok ourselves
+        if (!response.ok) {
+          const err = await response.json();
+          message.textContent =
+            typeof err.detail === "string" ? err.detail : "Could not save that word.";
+          return;
+        }
+
+        message.textContent = "";
+        saveBook(book);
+        wordInput.value = "";
+        wordInput.focus();         // ready for the next word
+        loadWords();               // redraw the list with the new data
+      } catch (e) {
+        message.textContent = "Can't reach the server.";
+      }
+    }
+
+    // ---------- 5. Delete a word ----------
+    async function deleteWord(item) {
+      // confirm() shows the browser's built-in OK/Cancel box, so a stray tap can't wipe a word
+      if (!confirm('Delete "' + item.word + '" from ' + item.book + '?')) return;
+
+      try {
+        // URLSearchParams builds "?word=...&book=..." and escapes special characters for us
+        const params = new URLSearchParams({ word: item.word, book: item.book });
+        const response = await fetch("/words?" + params, { method: "DELETE" });
+
+        if (!response.ok) {
+          message.textContent = "Could not delete that word.";
+          return;
+        }
+        loadWords();               // redraw the list without it
+      } catch (e) {
+        message.textContent = "Can't reach the server.";
+      }
+    }
+
+    // ---------- 6. Wire things up ----------
+    // An "event listener" says: when X happens, run this function.
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();      // stop the browser from reloading the page
+      addWord();
+    });
+
+    // Runs once when the page opens
+    bookInput.value = loadBook();
+    loadWords();
+  </script>
+</body>
+</html>
