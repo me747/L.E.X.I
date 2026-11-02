@@ -44,5 +44,9 @@ def lookup(word):
 
 if __name__ == "__main__":
 
-    for w in ["insipid", "Raucous", "portcullis", "contrite.", "asdfgh"]:
-        print(w, "->", lookup(normalize(w)))
+    # for w in ["insipid", "Raucous", "portcullis", "contrite.", "asdfgh"]:
+    #     print(w, "->", lookup(normalize(w)))
+    
+    for s in wn.synsets("clout")[:5]:
+        print(s.pos(), s.definition())
+

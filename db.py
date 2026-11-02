@@ -8,7 +8,7 @@ DB_PATH = "vocab.db"
 def get_conn():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row # configures the conn. to return dict-like objects instead of default plain python tuples
-
+    conn.execute("PRAGMA foreign_keys = ON") # enable enforcement of foreign key constraints 
     return conn
 
 def init_db():
@@ -25,6 +25,15 @@ def init_db():
         UNIQUE (word, book))
     """)
 
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS sentences (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        word TEXT NOT NULL,
+        book TEXT NOT NULL,
+        sentence TEXT NOT NULL, 
+        created_at DATETIME, 
+        FOREIGN KEY (word, book) REFERENCES words (word, book) ON DELETE CASCADE
+        )""") # sent. is only optional at input lvl, not in this table
     conn.commit()
     conn.close()
 
@@ -112,16 +121,58 @@ WHERE word = ? AND book = ?""", (word, book))
 
     return deleted
 
+def add_sentence(word, book, sentence):
+    conn = get_conn()
+
+    try:  # when INSERT fails, commit and close were getting skipped, and database was getting locked during test runs
+        now = datetime.now().isoformat(timespec="seconds")
+
+        conn.execute("""
+            INSERT INTO sentences (
+            word, book, sentence, created_at
+            )
+         VALUES (?, ?, ?, ?) """, (word, book, sentence, now))
+
+        conn.commit()
+    finally: 
+        conn.close()
+
+
 if __name__ == "__main__":
 
     init_db()
 
-    for i in range(3):
-        log_word('portcullis', 'asoiaf', 'heavy, vertically sliding gate used to block the entrance of medieval castle', 'n')
+    # for i in range(3):
+    #     log_word('portcullis', 'asoiaf', 'heavy, vertically sliding gate used to block the entrance of medieval castle', 'n')
 
 
-    log_word('portcullis', 'hoO', 'heavy, vertically sliding gate used to block the entrance of medieval castle', 'n')    
+    # log_word('portcullis', 'hoO', 'heavy, vertically sliding gate used to block the entrance of medieval castle', 'n')    
 
-    print(list_words('asoiaf'))
-    print(list_words('hoO'))
+    # print(list_words('asoiaf'))
+    # print(list_words('hoO'))
 
+    log_word("clout", "game of thrones", "a target used in archery", "n")
+
+    add_sentence("clout", "game of thrones", "a clout on the ear")
+    add_sentence("clout", "game of thrones", "180-yard clout")
+
+    def show_sentences():
+        conn = get_conn()
+        rows = [dict(r) for r in conn.execute("SELECT * FROM sentences")]
+        conn.close()
+        return rows 
+
+    print(show_sentences())
+
+    try:
+        add_sentence("nonexistent", "game of thrones", "expected to fail")
+        print("no error raised?? is this working?")
+
+    except sqlite3.IntegrityError as e:
+        print("blocked a word that isn't already in the words table, foreign key check")
+
+    log_word("clout", "game of thrones", None, None) # log same word again 
+    print(len(show_sentences())) # UPSERT should keep sentences so expected 2 
+
+    delete_word("clout", "game of thrones")
+    print(show_sentences()) # should be empty because of cascade
