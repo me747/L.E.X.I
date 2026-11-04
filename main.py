@@ -9,6 +9,7 @@ app = FastAPI()
 class WordIn(BaseModel):
     word: str
     book: str
+    sentence: str | None = None
 
 @app.on_event("startup")
 def startup():
@@ -29,7 +30,7 @@ def add_word(body: WordIn):
     exists_in = db.get_word(word, book)
 
     if exists_in is not None:
-        return db.log_word(
+        row = db.log_word(
             word,
             book,
             exists_in["definition"],
@@ -42,8 +43,15 @@ def add_word(body: WordIn):
         definition = result["definition"] if result is not None else None
         pos =  result["pos"] if result is not None else None
 
-        return db.log_word(word, book, definition, pos)
+        row = db.log_word(word, book, definition, pos)
 
+    if body.sentence is not None:
+        sentence = body.sentence.strip()
+
+        if sentence:
+            db.add_sentence(word, book, sentence)
+
+    return row
 
 @app.get("/words")
 def get_words(book=None):
