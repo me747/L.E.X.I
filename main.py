@@ -54,15 +54,26 @@ def add_word(body: WordIn):
     return row
 
 @app.get("/words")
-def get_words(book=None):
+def get_words(book: str|None = None):
     if book is not None:
         book = lookup.normalize_title(book)
         if book == "":
             book = None
     return db.list_words(book)
 
+@app.get("/senses")
+def list_senses(word: str):
+    word = lookup.normalize(word)
+
+    if not word:
+        raise HTTPException(
+            status_code=400,
+            detail="Word can't be blank.")
+
+    return lookup.all_senses(word)
+    
 @app.delete("/words") # added after first-ever run
-def remove_word(word, book):
+def remove_word(word:str , book: str):
     word = lookup.normalize(word)
     book = lookup.normalize_title(book)
 
