@@ -88,6 +88,20 @@ button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-dar
 .result { margin-top: 18px; padding: 14px 8px 8px; border-top: 2px dashed var(--line); }
 .result:empty { display: none; }
 
+.senses-btn {
+  width: auto;
+  margin: 8px 0 4px;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--accent);
+  border: 2px solid var(--accent-dark);
+  box-shadow: none;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+.senses-btn[hidden] { display: none; }
+.senses-btn:active { transform: none; }
+
 /* ---- history list ---- */
 ul {
   list-style: none;

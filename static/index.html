@@ -83,7 +83,42 @@
       book.className = "book";
       book.textContent = item.book;
 
-      result.append(top, definition, book);
+      // "Other meanings" button: hidden until we know there is more than one meaning
+      const sensesBtn = document.createElement("button");
+      sensesBtn.type = "button";
+      sensesBtn.className = "senses-btn";
+      sensesBtn.hidden = true;
+
+      result.append(top, definition, sensesBtn, book);
+      loadSenses(item, pos, definition, sensesBtn);
+    }
+
+    // ---------- Cycle through the other meanings ----------
+    // WordNet is local, so asking for all meanings is quick. We fetch them right after
+    // drawing the card, and only show the button if there is something to cycle through.
+    async function loadSenses(item, posEl, definitionEl, button) {
+      try {
+        const params = new URLSearchParams({ word: item.word });
+        const response = await fetch("/senses?" + params);
+        if (!response.ok) return;
+
+        const senses = await response.json();      // a list of {definition, pos}
+        if (senses.length < 2) return;             // nothing to cycle through
+
+        let index = 0;                             // 0 = the default meaning shown first
+        button.hidden = false;
+        button.textContent = "Other meanings (1/" + senses.length + ")";
+
+        button.addEventListener("click", () => {
+          index = (index + 1) % senses.length;     // % wraps back to the first meaning
+          posEl.textContent = senses[index].pos;
+          definitionEl.textContent = senses[index].definition;
+          definitionEl.classList.remove("missing");
+          button.textContent = "Other meanings (" + (index + 1) + "/" + senses.length + ")";
+        });
+      } catch (e) {
+        // if this fails the card still works, it just has no extra button
+      }
     }
 
     // ---------- Send a new word to the server ----------
