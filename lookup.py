@@ -6,6 +6,16 @@ from nltk.corpus import wordnet as wn
 
 # nltk.download("wordnet")
 
+
+MAX_SENSES = 5
+POS_NAMES = {
+        "n": "noun",
+        "v": "verb",
+        "a": "adjective",
+        "s": "adjective", # s -> adjective satellite in WordNet
+        "r": "adverb" 
+    }
+
 def normalize(word):
 
     return re.sub(r"[^\w\s]", '', word).lower()
@@ -31,22 +41,35 @@ def lookup(word):
     definition = synset.definition()
     pos = synset.pos()
 
-    pos_dict = {
-        "n": "noun",
-        "v": "verb",
-        "a": "adjective",
-        "s": "adjective", # s -> adjective satellite in WordNet
-        "r": "adverb" 
-    }
-    
     return {"definition": definition,
-            "pos": pos_dict.get(pos, pos)}
+            "pos": POS_NAMES.get(pos, pos)}
 
+def all_senses(word):
+    """returns a list of dict. each with a definition and pos
+    """
+
+    synsets = wn.synsets(word)
+
+    if not synsets:
+        return []
+
+    senses = []
+
+    for synset in synsets[:MAX_SENSES]:
+        senses.append({"definition":synset.definition(),
+        "pos": POS_NAMES.get(synset.pos(), synset.pos())})
+
+    return senses 
+    
+    
 if __name__ == "__main__":
 
     # for w in ["insipid", "Raucous", "portcullis", "contrite.", "asdfgh"]:
     #     print(w, "->", lookup(normalize(w)))
     
-    for s in wn.synsets("clout")[:5]:
-        print(s.pos(), s.definition())
+    # for s in wn.synsets("clout")[:5]:
+    #     print(s.pos(), s.definition())
 
+    # added new func. to return list of dict. word senses
+
+    print(all_senses("clout"))
