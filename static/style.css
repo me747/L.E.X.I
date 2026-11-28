@@ -102,6 +102,17 @@ button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-dar
 .senses-btn[hidden] { display: none; }
 .senses-btn:active { transform: none; }
 
+.pick-btn {
+  width: auto;
+  margin: 8px 0 4px;
+  padding: 6px 12px;
+  font-size: 0.9rem;
+}
+.pick-btn[hidden] { display: none; }
+
+.saved-mark { display: inline-block; margin: 8px 0 4px; color: var(--accent); }
+.saved-mark[hidden] { display: none; }
+
 /* ---- history list ---- */
 ul {
   list-style: none;

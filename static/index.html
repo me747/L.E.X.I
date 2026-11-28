@@ -89,39 +89,100 @@
       sensesBtn.className = "senses-btn";
       sensesBtn.hidden = true;
 
-      result.append(top, definition, sensesBtn, book);
-      loadSenses(item, pos, definition, sensesBtn);
+      // "This one" saves the meaning on screen; the tick shows it's already saved
+      const pickBtn = document.createElement("button");
+      pickBtn.type = "button";
+      pickBtn.className = "pick-btn";
+      pickBtn.textContent = "This one";
+      pickBtn.hidden = true;
+
+      const savedMark = document.createElement("span");
+      savedMark.className = "saved-mark";
+      savedMark.textContent = "✓ saved";
+      savedMark.hidden = true;
+
+      result.append(top, definition, sensesBtn, pickBtn, savedMark, book);
+      loadSenses(item, pos, definition, sensesBtn, pickBtn, savedMark);
     }
 
     // ---------- Cycle through the other meanings ----------
     // WordNet is local, so asking for all meanings is quick. We fetch them right after
     // drawing the card, and only show the button if there is something to cycle through.
-    async function loadSenses(item, posEl, definitionEl, button) {
+        async function loadSenses(item, posEl, definitionEl, cycleBtn, pickBtn, savedMark) {
       try {
         const params = new URLSearchParams({ word: item.word });
         const response = await fetch("/senses?" + params);
         if (!response.ok) return;
 
-        const senses = await response.json();      // a list of {definition, pos}
+        const senses = await response.json();      // a list of {synset, definition, pos}
         if (senses.length < 2) return;             // nothing to cycle through
 
-        let index = 0;                             // 0 = the default meaning shown first
-        button.hidden = false;
-        button.textContent = "Other meanings (1/" + senses.length + ")";
+        // item.synset is empty until a meaning has been picked and saved
+        let savedSynset = item.synset || null;
 
-        button.addEventListener("click", () => {
-          index = (index + 1) % senses.length;     // % wraps back to the first meaning
-          posEl.textContent = senses[index].pos;
-          definitionEl.textContent = senses[index].definition;
+        // start on the saved meaning if there is one, otherwise on the first
+        let index = savedSynset ? senses.findIndex((s) => s.synset === savedSynset) : 0;
+        if (index === -1) index = 0;
+
+        // draws whichever meaning `index` points at, and decides which of
+        // "This one" / "✓ saved" to show
+        const render = () => {
+          const sense = senses[index];
+          posEl.textContent = sense.pos;
+          definitionEl.textContent = sense.definition;
           definitionEl.classList.remove("missing");
-          button.textContent = "Other meanings (" + (index + 1) + "/" + senses.length + ")";
+          cycleBtn.textContent = "Other meanings (" + (index + 1) + "/" + senses.length + ")";
+
+          const isSaved = sense.synset === savedSynset;
+          pickBtn.hidden = isSaved;
+          savedMark.hidden = !isSaved;
+        };
+
+        cycleBtn.hidden = false;
+        if (savedSynset) {
+          render();                                // start on the saved meaning
+        } else {
+          cycleBtn.textContent = "Other meanings (1/" + senses.length + ")";
+          pickBtn.hidden = false;                  // the default meaning can be confirmed too
+        }
+
+        cycleBtn.addEventListener("click", () => {
+          index = (index + 1) % senses.length;     // % wraps back to the first meaning
+          render();
+        });
+
+        pickBtn.addEventListener("click", async () => {
+          const sense = senses[index];
+          try {
+            const res = await fetch("/words/sense", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                word: item.word,
+                book: item.book,
+                definition: sense.definition,
+                pos: sense.pos,
+                synset: sense.synset,
+                source: "wordnet_picked",
+              }),
+            });
+
+            if (!res.ok) {
+              message.textContent = "Could not save that meaning.";
+              return;
+            }
+            message.textContent = "";
+            savedSynset = sense.synset;
+            render();                              // swaps the button for the tick
+          } catch (e) {
+            message.textContent = "Can't reach the server.";
+          }
         });
       } catch (e) {
-        // if this fails the card still works, it just has no extra button
+        // if this fails the card still works, it just has no extra buttons
       }
     }
-
-    // ---------- Send a new word to the server ----------
+            // ---------- Send a new word to the server ----------
     async function addWord() {
       const word = wordInput.value.trim();
       const book = bookInput.value.trim();
