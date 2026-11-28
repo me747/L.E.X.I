@@ -11,7 +11,7 @@ def get_conn():
     conn.execute("PRAGMA foreign_keys = ON") # enable enforcement of foreign key constraints 
     return conn
 
-def init_db():
+def init_db(): # added 'synset' and 'source' after deciding for manually selecting appropriate synset and using llm as a fallback
     conn = get_conn()
     conn.execute("""
         CREATE TABLE IF NOT EXISTS words (
@@ -19,6 +19,8 @@ def init_db():
         book TEXT NOT NULL,
         definition TEXT,
         pos TEXT,
+        synset TEXT,
+        source TEXT DEFAULT 'wordnet_default', 
         count INTEGER NOT NULL DEFAULT 1,
         created_at DATETIME,
         last_looked_up DATETIME,
@@ -34,6 +36,14 @@ def init_db():
         created_at DATETIME, 
         FOREIGN KEY (word, book) REFERENCES words (word, book) ON DELETE CASCADE
         )""") # sent. is only optional at input lvl, not in this table
+
+    existing_cols = {row["name"] for row in conn.execute("PRAGMA table_info(words)")}
+    if 'synset' not in existing_cols:
+        conn.execute("ALTER TABLE words ADD COLUMN synset TEXT")
+
+    if 'source' not in existing_cols:
+        conn.execute("ALTER TABLE words ADD COLUMN source TEXT DEFAULT 'wordnet_default'")
+    
     conn.commit()
     conn.close()
 
@@ -137,6 +147,30 @@ def add_sentence(word, book, sentence):
     finally: 
         conn.close()
 
+def set_sense(word, book, definition, pos, synset, source):
+    conn = get_conn()
+
+    try:   
+        cursor = conn.execute("""
+        UPDATE words 
+        SET definition = ?,
+        pos = ?,
+        synset = ?,
+        source = ?
+        WHERE word = ? AND book = ?
+        """, (definition, pos, synset, source, word, book))
+
+       
+        updated = cursor.rowcount > 0 # rowcount = how many rows were updated in this case
+        
+        conn.commit()
+
+        return updated
+    
+    finally:
+        conn.close()
+
+
 
 if __name__ == "__main__":
 
@@ -151,28 +185,50 @@ if __name__ == "__main__":
     # print(list_words('asoiaf'))
     # print(list_words('hoO'))
 
-    log_word("clout", "game of thrones", "a target used in archery", "n")
+    # log_word("clout", "game of thrones", "a target used in archery", "n")
 
-    add_sentence("clout", "game of thrones", "a clout on the ear")
-    add_sentence("clout", "game of thrones", "180-yard clout")
+    # add_sentence("clout", "game of thrones", "a clout on the ear")
+    # add_sentence("clout", "game of thrones", "180-yard clout")
 
-    def show_sentences():
-        conn = get_conn()
-        rows = [dict(r) for r in conn.execute("SELECT * FROM sentences")]
-        conn.close()
-        return rows 
+    # def show_sentences():
+    #     conn = get_conn()
+    #     rows = [dict(r) for r in conn.execute("SELECT * FROM sentences")]
+    #     conn.close()
+    #     return rows 
 
-    print(show_sentences())
+    # print(show_sentences())
 
-    try:
-        add_sentence("nonexistent", "game of thrones", "expected to fail")
-        print("no error raised?? is this working?")
+    # try:
+    #     add_sentence("nonexistent", "game of thrones", "expected to fail")
+    #     print("no error raised?? is this working?")
 
-    except sqlite3.IntegrityError as e:
-        print("blocked a word that isn't already in the words table, foreign key check")
+    # except sqlite3.IntegrityError as e:
+    #     print("blocked a word that isn't already in the words table, foreign key check")
 
-    log_word("clout", "game of thrones", None, None) # log same word again 
-    print(len(show_sentences())) # UPSERT should keep sentences so expected 2 
+    # log_word("clout", "game of thrones", None, None) # log same word again 
+    # print(len(show_sentences())) # UPSERT should keep sentences so expected 2 
 
-    delete_word("clout", "game of thrones")
-    print(show_sentences()) # should be empty because of cascade
+    # delete_word("clout", "game of thrones")
+    # print(show_sentences()) # should be empty because of cascade
+
+    # conn = get_conn()
+    # new_cols = [row["name"] for row in conn.execute("PRAGMA table_info(words)")]
+
+    # print(f"columns in table words after update:{new_cols}")
+
+    # result = [dict(r) for r in conn.execute("SELECT * FROM words ORDER BY RANDOM() LIMIT 5")]
+    # print(f"rows after update: {result}")
+
+    # conn.close()
+
+    print(get_word("taut", "a game of thrones")) # before updating definition/synset
+    result = set_sense("taut", "a game of thrones", "TEST DEFINITION", "adjective", "taut.a.01", "wordnet_picked")
+
+    print(result) # should be True
+    print(get_word("taut", "a game of thrones")) # after updating def/synset
+
+    test_word_not_in_db = set_sense("zzzzz", "a game of thrones", "TEST DEFINITION", "adjective", "taut.a.01", "wordnet_picked")
+    print(test_word_not_in_db) # should print False
+
+    test_word_in_diff_book = set_sense("taut", "asoiaf", "TEST DEFINITION", "adjective", "taut.a.01", "wordnet_picked")
+    print(test_word_in_diff_book) # should print False
