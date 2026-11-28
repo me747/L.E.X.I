@@ -56,7 +56,7 @@ def all_senses(word):
     senses = []
 
     for synset in synsets[:MAX_SENSES]:
-        senses.append({"definition":synset.definition(),
+        senses.append({"synset":synset.name(),"definition":synset.definition(),
         "pos": POS_NAMES.get(synset.pos(), synset.pos())})
 
     return senses 
