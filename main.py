@@ -1,5 +1,6 @@
 import db
 import lookup
+import llm
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -60,6 +61,33 @@ def add_word(body: WordIn):
             db.add_sentence(word, book, sentence)
 
     return row
+
+@app.post("/explain")
+def ask_llm(body: WordIn):
+    word = lookup.normalize(body.word)
+    book = lookup.normalize_title(body.book)
+
+    if not word or not book:
+            raise HTTPException(
+                status_code=400,
+                detail="Word & Book title can't be blank."
+            )
+
+    sentence = None # starting it off as None, and getting a stripped string only if the user sent one
+    if body.sentence is not None:
+         sentence = body.sentence.strip() or None # empty or all space sentence becomes None
+
+    try:
+        answer = llm.explain(book, word, sentence)
+
+    except ConnectionError:
+        raise HTTPException(
+            status_code=503,
+            detail= "Lexi is sleeping? Start Ollama and try again." )
+
+    
+    unsure = answer.strip(" .").upper() == "UNSURE" # forcing unsure, unsure. and UNSURE to a single value
+    return {"answer": {answer}, "unsure": unsure} # answer is the response string as it is, while unsure is True/False
 
 @app.get("/words")
 def get_words(book: str|None = None):
