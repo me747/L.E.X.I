@@ -87,7 +87,7 @@ def ask_llm(body: WordIn):
 
     
     unsure = answer.strip(" .").upper() == "UNSURE" # forcing unsure, unsure. and UNSURE to a single value
-    return {"answer": {answer}, "unsure": unsure} # answer is the response string as it is, while unsure is True/False
+    return {"answer": answer, "unsure": unsure} # answer is the response string as it is, while unsure is True/False
 
 @app.get("/words")
 def get_words(book: str|None = None):
