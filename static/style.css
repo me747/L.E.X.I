@@ -113,6 +113,48 @@ button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-dar
 .saved-mark { display: inline-block; margin: 8px 0 4px; color: var(--accent); }
 .saved-mark[hidden] { display: none; }
 
+.ask-btn {
+  width: auto;
+  margin: 8px 0 4px;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--muted);
+  border: 2px dashed var(--line);
+  box-shadow: none;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+.ask-btn:active { transform: none; }
+.ask-btn:disabled { opacity: 0.6; cursor: wait; }
+
+.ai-box { margin: 8px 0; padding: 10px; border: 2px dashed var(--line); }
+.ai-box[hidden] { display: none; }
+.ai-answer { margin: 6px 0; }
+
+.ai-tag { display: inline-block; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; }
+.ai-tag[hidden] { display: none; }
+.status {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 14px;               /* space between the AI label and the tick */
+  flex-wrap: wrap;
+}
+.status .ai-tag,
+.status .saved-mark { margin: 6px 0 2px; }
+
+.actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ask-area { margin-top: 16px; }
+
+li .ai-tag { margin: 2px 0 4px; }      /* the tag on the history page */
+
 /* ---- history list ---- */
 ul {
   list-style: none;

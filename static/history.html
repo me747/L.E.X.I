@@ -49,7 +49,7 @@
       }
     }
 
-    function renderWords(words) {
+        function renderWords(words) {
       list.replaceChildren();
 
       if (words.length === 0) {
@@ -98,11 +98,22 @@
         del.setAttribute("aria-label", "Delete " + item.word);
         del.addEventListener("click", () => deleteWord(item));
 
-        li.append(top, definition, book, del);
+        // everything that goes in this entry, in order
+        const parts = [top, definition];
+
+        if (item.source === "llm") {      // words whose meaning was written by Lexi
+          const aiTag = document.createElement("span");
+          aiTag.className = "ai-tag";
+          aiTag.textContent = "AI-generated · may be wrong";
+          parts.push(aiTag);
+        }
+
+        parts.push(book, del);
+        li.append(...parts);
         list.append(li);
       }
     }
-
+    
     // ---------- Delete a word ----------
     async function deleteWord(item) {
       if (!confirm('Delete "' + item.word + '" from ' + item.book + '?')) return;

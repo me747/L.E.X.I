@@ -50,7 +50,10 @@
     // ---------- Show the latest word ----------
     // The server answers a POST with the saved row, so we can draw it right away
     // without asking for the whole list again.
-    function showResult(item) {
+
+    const ASK_LABEL = "Ask Lexi";     // the button text
+
+      function showResult(item, sentence) {
       result.replaceChildren();
 
       const top = document.createElement("div");
@@ -79,6 +82,12 @@
         definition.classList.add("missing");
       }
 
+      // shown when the saved meaning came from Lexi (the model), not from WordNet
+      const aiTag = document.createElement("span");
+      aiTag.className = "ai-tag";
+      aiTag.textContent = "AI-generated · may be wrong";
+      aiTag.hidden = item.source !== "llm";
+
       const book = document.createElement("div");
       book.className = "book";
       book.textContent = item.book;
@@ -99,16 +108,127 @@
       const savedMark = document.createElement("span");
       savedMark.className = "saved-mark";
       savedMark.textContent = "✓ saved";
-      savedMark.hidden = true;
+      savedMark.hidden = item.source !== "llm";
 
-      result.append(top, definition, sensesBtn, pickBtn, savedMark, book);
-      loadSenses(item, pos, definition, sensesBtn, pickBtn, savedMark);
+      // Last resort: ask the model when no meaning fits
+      const askBtn = document.createElement("button");
+      askBtn.type = "button";
+      askBtn.className = "ask-btn";
+      askBtn.textContent = ASK_LABEL;
+
+      const aiBox = document.createElement("div");   // where the model's answer appears
+      aiBox.className = "ai-box";
+      aiBox.hidden = true;
+
+      askBtn.addEventListener("click", async () => {
+        askBtn.disabled = true;
+        askBtn.textContent = "Thinking…";
+        aiBox.replaceChildren();
+        aiBox.hidden = true;
+        message.textContent = "";
+
+        try {
+          const res = await fetch("/explain", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ word: item.word, book: item.book, sentence: sentence || null }),
+          });
+
+          if (!res.ok) {
+            const err = await res.json();
+            message.textContent =
+              typeof err.detail === "string" ? err.detail : "Lexi couldn't answer.";
+            return;
+          }
+
+          const data = await res.json();               // {answer, unsure}
+          aiBox.hidden = false;
+
+          if (data.unsure) {
+            aiBox.textContent = "Lexi isn't sure about this one.";
+            return;
+          }
+
+          const tag = document.createElement("div");
+          tag.className = "ai-tag";
+          tag.textContent = "AI-generated · may be wrong";
+
+          const answer = document.createElement("p");
+          answer.className = "ai-answer";
+          answer.textContent = data.answer;
+
+          const saveBtn = document.createElement("button");
+          saveBtn.type = "button";
+          saveBtn.className = "pick-btn";
+          saveBtn.textContent = "Save this";
+
+          saveBtn.addEventListener("click", async () => {
+            try {
+              const r = await fetch("/words/sense", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  word: item.word,
+                  book: item.book,
+                  definition: data.answer,
+                  pos: null,
+                  synset: null,
+                  source: "llm",
+                }),
+              });
+
+              if (!r.ok) {
+                message.textContent = "Could not save that answer.";
+                return;
+              }
+
+              // show the saved answer as the card's meaning
+              pos.textContent = "";
+              definition.textContent = data.answer;
+              definition.classList.remove("missing");
+              aiTag.hidden = false;
+              savedMark.hidden = false;
+              sensesBtn.hidden = true;      // stop cycling so the saved answer isn't mixed up
+              pickBtn.hidden = true;
+              aiBox.hidden = true;
+            } catch (e) {
+              message.textContent = "Can't reach the server.";
+            }
+          });
+
+          aiBox.append(tag, answer, saveBtn);
+        } catch (e) {
+          message.textContent = "Can't reach the server.";
+        } finally {
+          askBtn.disabled = false;
+          askBtn.textContent = ASK_LABEL;
+        }
+      });
+
+       // status row: the AI label and the saved tick, spaced apart
+      const status = document.createElement("div");
+      status.className = "status";
+      status.append(aiTag, savedMark);
+
+      // meaning buttons row
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      actions.append(sensesBtn, pickBtn);
+
+      // Ask Lexi lives at the bottom; its answer appears just above the button,
+      // so the button stays put and you can ask again
+      const askArea = document.createElement("div");
+      askArea.className = "ask-area";
+      askArea.append(aiBox, askBtn);
+
+      result.append(top, definition, status, actions, book, askArea);
+      loadSenses(item, pos, definition, sensesBtn, pickBtn, savedMark, aiTag);
     }
 
     // ---------- Cycle through the other meanings ----------
     // WordNet is local, so asking for all meanings is quick. We fetch them right after
     // drawing the card, and only show the button if there is something to cycle through.
-        async function loadSenses(item, posEl, definitionEl, cycleBtn, pickBtn, savedMark) {
+            async function loadSenses(item, posEl, definitionEl, cycleBtn, pickBtn, savedMark, aiTag) {
       try {
         const params = new URLSearchParams({ word: item.word });
         const response = await fetch("/senses?" + params);
@@ -117,20 +237,21 @@
         const senses = await response.json();      // a list of {synset, definition, pos}
         if (senses.length < 2) return;             // nothing to cycle through
 
-        // item.synset is empty until a meaning has been picked and saved
+        // item.synset is empty until a WordNet meaning has been picked and saved
         let savedSynset = item.synset || null;
 
         // start on the saved meaning if there is one, otherwise on the first
         let index = savedSynset ? senses.findIndex((s) => s.synset === savedSynset) : 0;
         if (index === -1) index = 0;
 
-        // draws whichever meaning `index` points at, and decides which of
+        // draws whichever WordNet meaning `index` points at, and decides which of
         // "This one" / "✓ saved" to show
         const render = () => {
           const sense = senses[index];
           posEl.textContent = sense.pos;
           definitionEl.textContent = sense.definition;
           definitionEl.classList.remove("missing");
+          aiTag.hidden = true;                     // this is a WordNet meaning, not an AI one
           cycleBtn.textContent = "Other meanings (" + (index + 1) + "/" + senses.length + ")";
 
           const isSaved = sense.synset === savedSynset;
@@ -141,6 +262,10 @@
         cycleBtn.hidden = false;
         if (savedSynset) {
           render();                                // start on the saved meaning
+        } else if (item.source === "llm") {
+          index = -1;                              // the AI answer is on screen, so the
+          cycleBtn.textContent = "Other meanings (" + senses.length + ")";   // first click shows meaning 1
+          pickBtn.hidden = true;
         } else {
           cycleBtn.textContent = "Other meanings (1/" + senses.length + ")";
           pickBtn.hidden = false;                  // the default meaning can be confirmed too
@@ -211,7 +336,7 @@
         const item = await response.json();   // the saved row
         message.textContent = "";
         saveBook(book);
-        showResult(item);
+        showResult(item, sentence);
         wordInput.value = "";
         sentenceInput.value = "";
         wordInput.focus();         // ready for the next word, while the result stays visible
